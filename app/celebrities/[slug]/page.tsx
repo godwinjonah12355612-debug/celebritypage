@@ -402,12 +402,7 @@ export default function CelebrityProfilePage() {
                 </Link>
               )}
 
-              <Link
-                href={`/donate?celebrity=${celebrity.slug}`}
-                className="inline-flex items-center justify-center rounded-full border border-black px-7 py-4 text-sm font-semibold text-black transition hover:bg-black hover:text-white"
-              >
-                Donate
-              </Link>
+              
 
               <Link
                 href="/celebrities"

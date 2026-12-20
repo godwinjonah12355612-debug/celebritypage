@@ -49,7 +49,16 @@ type Member = {
   status: string;
 };
 
-const STATUS_OPTIONS: FanCardStatus[] = [
+const supabase = createClient();
+
+const LEVELS: MembershipLevel[] = [
+  "standard",
+  "premium",
+  "vip",
+  "elite",
+];
+
+const STATUSES: FanCardStatus[] = [
   "pending",
   "approved",
   "active",
@@ -58,32 +67,22 @@ const STATUS_OPTIONS: FanCardStatus[] = [
   "cancelled",
 ];
 
-const MEMBERSHIP_LEVELS: MembershipLevel[] = [
-  "standard",
-  "premium",
-  "vip",
-  "elite",
-];
+function formatDate(value: string | null) {
+  if (!value) return "—";
 
-function formatDate(date: string | null) {
-  if (!date) return "—";
-
-  return new Date(date).toLocaleDateString("en-GB", {
+  return new Date(value).toLocaleDateString("en-GB", {
     day: "2-digit",
-    month: "2-digit",
+    month: "short",
     year: "numeric",
   });
 }
 
-function formatDateTime(date: string | null) {
-  if (!date) return "—";
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
 
-  return new Date(date).toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
+  return new Date(value).toLocaleString("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
   });
 }
 
@@ -98,22 +97,26 @@ function oneYearFromToday() {
   return date.toISOString().split("T")[0];
 }
 
-function getLevelLabel(level: MembershipLevel) {
-  return level.toUpperCase();
-}
+function statusStyle(status: FanCardStatus) {
+  switch (status) {
+    case "active":
+      return "border-emerald-300/30 bg-emerald-400/10 text-emerald-300";
 
-function getMemberLevelText(level: MembershipLevel) {
-  return `${level.toUpperCase()} MEMBER`;
-}
+    case "approved":
+      return "border-blue-300/30 bg-blue-400/10 text-blue-300";
 
-function getStatusText(status: FanCardStatus) {
-  return status.toUpperCase();
+    case "rejected":
+    case "cancelled":
+    case "expired":
+      return "border-red-300/30 bg-red-400/10 text-red-300";
+
+    default:
+      return "border-amber-300/30 bg-amber-400/10 text-amber-200";
+  }
 }
 
 export default function FanCardDetailsPage() {
   const params = useParams();
-  const supabase = createClient();
-
   const id = Array.isArray(params.id)
     ? params.id[0]
     : params.id;
@@ -139,7 +142,10 @@ export default function FanCardDetailsPage() {
   const [errorMessage, setErrorMessage] = useState("");
 
   async function loadCard() {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
 
     setLoading(true);
     setErrorMessage("");
@@ -166,12 +172,7 @@ export default function FanCardDetailsPage() {
       .single();
 
     if (error || !data) {
-      console.error("FAN CARD ERROR:", error);
-
-      setErrorMessage(
-        error?.message || "Fan card not found."
-      );
-
+      setErrorMessage(error?.message || "Fan card not found.");
       setLoading(false);
       return;
     }
@@ -183,52 +184,33 @@ export default function FanCardDetailsPage() {
     setMembershipLevel(fanCard.membership_level);
     setIssueDate(fanCard.issue_date || "");
     setExpiryDate(fanCard.expiry_date || "");
-    setRejectionReason(
-      fanCard.rejection_reason || ""
-    );
+    setRejectionReason(fanCard.rejection_reason || "");
     setNotes(fanCard.notes || "");
 
-   const {
-  data: memberData,
-  error: memberError,
-} = await supabase
-  .from("profiles")
-  .select(`
-    id,
-    full_name,
-    display_name,
-    email,
-    phone,
-    country,
-    avatar_url,
-    role,
-    status
-  `)
-  .eq("id", fanCard.member_id)
-  .maybeSingle();
+    const { data: memberData, error: memberError } =
+      await supabase
+        .from("profiles")
+        .select(`
+          id,
+          full_name,
+          display_name,
+          email,
+          phone,
+          country,
+          avatar_url,
+          role,
+          status
+        `)
+        .eq("id", fanCard.member_id)
+        .maybeSingle();
 
-if (memberError) {
-  console.error("MEMBER PROFILE ERROR:", {
-    message: memberError.message,
-    details: memberError.details,
-    hint: memberError.hint,
-    code: memberError.code,
-    memberId: fanCard.member_id,
-  });
+    if (memberError) {
+      console.error("MEMBER PROFILE ERROR:", memberError);
+      setMember(null);
+    } else {
+      setMember(memberData as Member | null);
+    }
 
-  setMember(null);
-} else if (memberData) {
-  setMember(memberData as Member);
-} else {
-  console.warn(
-    "No profile found for fan card member:",
-    fanCard.member_id
-  );
-
-  setMember(null);
-}
-
-setLoading(false);
     setLoading(false);
   }
 
@@ -243,13 +225,10 @@ setLoading(false);
     setMessage("");
     setErrorMessage("");
 
-    const { data: authData } =
-      await supabase.auth.getUser();
+    const { data: authData } = await supabase.auth.getUser();
 
     if (!authData.user) {
-      setErrorMessage(
-        "Your management session has expired."
-      );
+      setErrorMessage("Your management session has expired.");
       setSaving(false);
       return;
     }
@@ -267,15 +246,11 @@ setLoading(false);
     };
 
     if (
-      (status === "approved" ||
-        status === "active") &&
+      (status === "approved" || status === "active") &&
       !card.approved_at
     ) {
-      updateData.approved_at =
-        new Date().toISOString();
-
-      updateData.approved_by =
-        authData.user.id;
+      updateData.approved_at = new Date().toISOString();
+      updateData.approved_by = authData.user.id;
     }
 
     const { data, error } = await supabase
@@ -286,22 +261,13 @@ setLoading(false);
       .single();
 
     if (error) {
-      console.error(
-        "SAVE FAN CARD ERROR:",
-        error
-      );
-
       setErrorMessage(error.message);
       setSaving(false);
       return;
     }
 
     setCard(data as FanCard);
-
-    setMessage(
-      "Fan card changes saved successfully."
-    );
-
+    setMessage("Fan card changes saved successfully.");
     setSaving(false);
   }
 
@@ -312,22 +278,16 @@ setLoading(false);
     setMessage("");
     setErrorMessage("");
 
-    const { data: authData } =
-      await supabase.auth.getUser();
+    const { data: authData } = await supabase.auth.getUser();
 
     if (!authData.user) {
-      setErrorMessage(
-        "Your management session has expired."
-      );
+      setErrorMessage("Your management session has expired.");
       setSaving(false);
       return;
     }
 
-    const finalIssueDate =
-      issueDate || today();
-
-    const finalExpiryDate =
-      expiryDate || oneYearFromToday();
+    const finalIssueDate = issueDate || today();
+    const finalExpiryDate = expiryDate || oneYearFromToday();
 
     const { data, error } = await supabase
       .from("fan_cards")
@@ -336,8 +296,7 @@ setLoading(false);
         membership_level: membershipLevel,
         issue_date: finalIssueDate,
         expiry_date: finalExpiryDate,
-        approved_at:
-          new Date().toISOString(),
+        approved_at: new Date().toISOString(),
         approved_by: authData.user.id,
         rejection_reason: null,
       })
@@ -346,8 +305,6 @@ setLoading(false);
       .single();
 
     if (error) {
-      console.error("APPROVE ERROR:", error);
-
       setErrorMessage(error.message);
       setSaving(false);
       return;
@@ -358,11 +315,7 @@ setLoading(false);
     setIssueDate(finalIssueDate);
     setExpiryDate(finalExpiryDate);
     setRejectionReason("");
-
-    setMessage(
-      "Fan card application approved."
-    );
-
+    setMessage("Fan card application approved.");
     setSaving(false);
   }
 
@@ -370,9 +323,7 @@ setLoading(false);
     if (!card) return;
 
     if (!rejectionReason.trim()) {
-      setErrorMessage(
-        "Please enter a rejection reason first."
-      );
+      setErrorMessage("Please enter a rejection reason first.");
       return;
     }
 
@@ -384,16 +335,13 @@ setLoading(false);
       .from("fan_cards")
       .update({
         status: "rejected",
-        rejection_reason:
-          rejectionReason.trim(),
+        rejection_reason: rejectionReason.trim(),
       })
       .eq("id", card.id)
       .select()
       .single();
 
     if (error) {
-      console.error("REJECT ERROR:", error);
-
       setErrorMessage(error.message);
       setSaving(false);
       return;
@@ -401,11 +349,7 @@ setLoading(false);
 
     setCard(data as FanCard);
     setStatus("rejected");
-
-    setMessage(
-      "Fan card application rejected."
-    );
-
+    setMessage("Fan card application rejected.");
     setSaving(false);
   }
 
@@ -416,11 +360,8 @@ setLoading(false);
     setMessage("");
     setErrorMessage("");
 
-    const finalIssueDate =
-      issueDate || today();
-
-    const finalExpiryDate =
-      expiryDate || oneYearFromToday();
+    const finalIssueDate = issueDate || today();
+    const finalExpiryDate = expiryDate || oneYearFromToday();
 
     const { data, error } = await supabase
       .from("fan_cards")
@@ -434,8 +375,6 @@ setLoading(false);
       .single();
 
     if (error) {
-      console.error("ACTIVATE ERROR:", error);
-
       setErrorMessage(error.message);
       setSaving(false);
       return;
@@ -445,22 +384,16 @@ setLoading(false);
     setStatus("active");
     setIssueDate(finalIssueDate);
     setExpiryDate(finalExpiryDate);
-
-    setMessage(
-      "Fan card is now active."
-    );
-
+    setMessage("Fan card is now active.");
     setSaving(false);
   }
 
   async function cancelCard() {
     if (!card) return;
 
-    const confirmed = window.confirm(
-      "Are you sure you want to cancel this fan card?"
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm("Are you sure you want to cancel this fan card?")) {
+      return;
+    }
 
     setSaving(true);
     setMessage("");
@@ -468,16 +401,12 @@ setLoading(false);
 
     const { data, error } = await supabase
       .from("fan_cards")
-      .update({
-        status: "cancelled",
-      })
+      .update({ status: "cancelled" })
       .eq("id", card.id)
       .select()
       .single();
 
     if (error) {
-      console.error("CANCEL ERROR:", error);
-
       setErrorMessage(error.message);
       setSaving(false);
       return;
@@ -485,24 +414,16 @@ setLoading(false);
 
     setCard(data as FanCard);
     setStatus("cancelled");
-
-    setMessage(
-      "Fan card has been cancelled."
-    );
-
+    setMessage("Fan card has been cancelled.");
     setSaving(false);
   }
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f3f3f0]">
-        <div className="mx-auto max-w-7xl px-5 py-10">
-          <div className="h-6 w-40 animate-pulse rounded bg-gray-200" />
-
-          <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_380px]">
-            <div className="h-[650px] animate-pulse rounded-3xl bg-white" />
-            <div className="h-[500px] animate-pulse rounded-3xl bg-white" />
-          </div>
+      <div className="min-h-screen bg-[#071b16] p-8">
+        <div className="mx-auto max-w-6xl animate-pulse">
+          <div className="h-8 w-52 rounded bg-white/10" />
+          <div className="mt-8 h-96 rounded-3xl bg-white/10" />
         </div>
       </div>
     );
@@ -511,23 +432,14 @@ setLoading(false);
   if (!card) {
     return (
       <div className="min-h-screen bg-[#f3f3f0] px-5 py-20">
-        <div className="mx-auto max-w-xl rounded-3xl border border-black/10 bg-white p-10 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-black text-xl font-bold text-white">
-            !
-          </div>
-
-          <h1 className="mt-6 text-2xl font-semibold">
-            Fan Card Not Found
-          </h1>
-
-          <p className="mt-2 text-sm text-gray-500">
-            {errorMessage ||
-              "This fan card could not be found."}
+        <div className="mx-auto max-w-xl rounded-3xl bg-white p-10 text-center shadow-xl">
+          <h1 className="text-2xl font-bold">Fan Card Not Found</h1>
+          <p className="mt-3 text-sm text-gray-500">
+            {errorMessage || "This fan card could not be found."}
           </p>
-
           <Link
             href="/management/fan-cards"
-            className="mt-7 inline-flex rounded-xl bg-black px-5 py-3 text-sm font-semibold text-white"
+            className="mt-6 inline-flex rounded-xl bg-[#071b16] px-6 py-3 text-sm font-semibold text-white"
           >
             Back to Fan Cards
           </Link>
@@ -542,46 +454,47 @@ setLoading(false);
     member?.email?.split("@")[0] ||
     "Unknown Member";
 
-  const qrValue =
-    card.qr_token ||
-    card.membership_id;
+  const qrValue = card.qr_token || card.membership_id;
 
   return (
-    <div className="min-h-screen bg-[#f3f3f0] text-black">
+    <div className="min-h-screen bg-[#f3f3f0] text-[#111613]">
+
       {/* HEADER */}
-      <header className="border-b border-black/10 bg-white">
-        <div className="mx-auto max-w-7xl px-5 py-5 sm:px-6">
+      <header className="border-b border-[#c9a85b]/30 bg-[#071b16] text-white">
+        <div className="mx-auto max-w-7xl px-5 py-6 sm:px-8">
           <Link
             href="/management/fan-cards"
-            className="text-sm font-medium text-gray-500 hover:text-black"
+            className="text-sm font-medium text-[#d8bd79] hover:text-white"
           >
-            ← Fan Cards
+            ← Back to Fan Cards
           </Link>
 
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#c9a85b]">
+                Membership Administration
+              </p>
+              <h1 className="mt-2 text-2xl font-bold sm:text-3xl">
                 Fan Card Review
               </h1>
-
-              <p className="mt-1 text-sm text-gray-500">
-                Membership ID:{" "}
-                <span className="font-mono font-semibold text-black">
-                  {card.membership_id}
-                </span>
+              <p className="mt-2 text-sm text-white/60">
+                Membership ID: {card.membership_id}
               </p>
             </div>
 
-            <span className="w-fit rounded-full border border-black/10 bg-black px-4 py-2 text-xs font-bold uppercase tracking-wider text-white">
+            <span
+              className={`w-fit rounded-full border px-5 py-2 text-xs font-bold uppercase tracking-wider ${statusStyle(card.status)}`}
+            >
               {card.status}
             </span>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-6">
+      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+
         {message && (
-          <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-700">
+          <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">
             {message}
           </div>
         )}
@@ -592,296 +505,210 @@ setLoading(false);
           </div>
         )}
 
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_390px]">
-          {/* =====================================================
-              LEFT — FAN CARD
-          ====================================================== */}
-          <div>
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+
+          {/* LEFT COLUMN */}
+          <div className="space-y-8">
+
+            {/* FAN CARD PREVIEW */}
             <section>
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">
-                    Official Membership
-                  </p>
-
-                  <h2 className="mt-1 text-xl font-semibold">
-                    Card Preview
-                  </h2>
-                </div>
-
-                <p className="text-xs text-gray-400">
-                  Printed ID format
+              <div className="mb-5">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a18445]">
+                  Official Membership
                 </p>
+                <h2 className="mt-1 text-xl font-bold">
+                  Fan Card Preview
+                </h2>
               </div>
 
-              {/* =================================================
-                  ACTUAL FAN CARD
-              ================================================== */}
-              {/* PREMIUM FAN MEMBERSHIP CARD */}
-<div className="relative mx-auto w-full max-w-[850px] overflow-hidden rounded-[24px] border border-[#c9a85b]/70 bg-[#071b16] text-white shadow-[0_25px_70px_rgba(0,0,0,0.25)]">
+              <div className="relative overflow-hidden rounded-[26px] border border-[#c9a85b]/70 bg-[#071b16] text-white shadow-[0_25px_70px_rgba(0,0,0,0.22)]">
 
-  {/* Emerald and gold background */}
-  <div className="pointer-events-none absolute inset-0 overflow-hidden">
-    <div className="absolute -right-24 -top-28 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
+                <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full bg-yellow-500/10 blur-3xl" />
 
-    <div className="absolute -bottom-32 -left-20 h-72 w-72 rounded-full bg-yellow-500/10 blur-3xl" />
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-[0.08]"
+                  style={{
+                    backgroundImage:
+                      "repeating-linear-gradient(135deg, transparent 0px, transparent 12px, #d6b568 13px, transparent 14px)",
+                  }}
+                />
 
-    <div
-      className="absolute inset-0 opacity-[0.09]"
-      style={{
-        backgroundImage:
-          "repeating-linear-gradient(135deg, transparent 0px, transparent 12px, #d6b568 13px, transparent 14px)",
-      }}
-    />
+                <div className="relative p-5 sm:p-8">
 
-    <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#e4c77e] to-transparent" />
-  </div>
+                  {/* CARD HEADER */}
+                  <div className="flex items-center justify-between gap-3 border-b border-[#c9a85b]/30 pb-5">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#e8d49b] via-[#c9a85b] to-[#8f6b28] text-lg font-black text-[#071b16]">
+                        CM
+                      </div>
 
-  <div className="relative p-4 sm:p-6 md:p-8">
+                      <div>
+                        <h3 className="text-sm font-black tracking-[0.12em] sm:text-lg">
+                          CELEBRITY MANAGEMENT
+                        </h3>
+                        <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-[#d8bd79] sm:text-[11px]">
+                          Official Membership
+                        </p>
+                      </div>
+                    </div>
 
-    {/* CARD HEADER */}
-    <div className="flex items-center justify-between gap-3 border-b border-[#c9a85b]/30 pb-4 sm:pb-5">
+                    <span className="rounded-full border border-[#d5b86b]/50 bg-[#c9a85b]/10 px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-[#f0d99a]">
+                      {membershipLevel}
+                    </span>
+                  </div>
 
-      <div className="flex min-w-0 items-center gap-3">
+                  {/* CARD BODY */}
+                  <div className="mt-7 grid grid-cols-[85px_minmax(0,1fr)_90px] items-start gap-4 sm:grid-cols-[135px_minmax(0,1fr)_120px] sm:gap-7">
 
-        {/* Brand emblem */}
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d9bb70]/60 bg-gradient-to-br from-[#e8d49b] via-[#c9a85b] to-[#8f6b28] text-lg font-black text-[#071b16] shadow-lg sm:h-12 sm:w-12">
-          CM
-        </div>
+                    {/* MEMBER PHOTO */}
+                    <div>
+                      <div className="overflow-hidden rounded-xl border-2 border-[#d3b568] bg-[#102d24] p-0.5 sm:rounded-2xl">
+                        <div className="aspect-[3/4] overflow-hidden rounded-lg">
+                          {member?.avatar_url ? (
+                            <img
+                              src={member.avatar_url}
+                              alt={memberName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center bg-gradient-to-br from-emerald-900 to-black text-3xl font-bold text-[#e2c77f]">
+                              {memberName.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
-        <div className="min-w-0">
-          <h3 className="text-xs font-black tracking-[0.12em] text-white sm:text-lg sm:tracking-[0.16em]">
-            CELEBRITY MANAGEMENT
-          </h3>
+                      <p className="mt-2 truncate text-center text-[9px] font-bold uppercase text-[#d8bd79]">
+                        Cardholder
+                      </p>
+                    </div>
 
-          <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-[#d8bd79] sm:text-[11px]">
-            Official Membership
-          </p>
-        </div>
-      </div>
+                    {/* MEMBER DETAILS */}
+                    <div className="min-w-0">
+                      <p className="mb-4 text-[9px] font-bold uppercase tracking-[0.15em] text-[#d8bd79] sm:text-[10px]">
+                        Membership Credentials
+                      </p>
 
-      {/* Membership badge */}
-      <div className="shrink-0 rounded-full border border-[#d5b86b]/50 bg-[#c9a85b]/10 px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-wider text-[#f0d99a] sm:px-4 sm:text-[10px]">
-        {getLevelLabel(membershipLevel)}
-      </div>
-    </div>
+                      <div className="mb-4 border-b border-white/10 pb-3">
+                        <p className="text-[8px] uppercase tracking-wider text-white/45">
+                          Full Name
+                        </p>
+                        <p className="mt-1 break-words text-sm font-bold sm:text-lg">
+                          {memberName}
+                        </p>
+                      </div>
 
-    {/* MAIN CARD CONTENT */}
-    <div className="mt-5 grid grid-cols-[76px_minmax(0,1fr)_76px] items-start gap-3 sm:mt-7 sm:grid-cols-[125px_minmax(0,1fr)_112px] sm:gap-6 md:grid-cols-[145px_minmax(0,1fr)_125px] md:gap-7">
+                      <div className="mb-4 border-b border-white/10 pb-3">
+                        <p className="text-[8px] uppercase tracking-wider text-white/45">
+                          Membership Number
+                        </p>
+                        <p className="mt-1 break-all font-mono text-xs font-bold text-[#e4ca83] sm:text-sm">
+                          {card.membership_id}
+                        </p>
+                      </div>
 
-      {/* MEMBER PHOTO */}
-      <div className="min-w-0">
-        <div className="overflow-hidden rounded-xl border-2 border-[#d3b568] bg-[#102d24] p-0.5 shadow-[0_0_20px_rgba(201,168,91,0.12)] sm:rounded-2xl">
+                      <div className="mb-4">
+                        <p className="text-[8px] uppercase tracking-wider text-white/45">
+                          Country
+                        </p>
+                        <p className="mt-1 text-xs font-semibold uppercase">
+                          {member?.country || "—"}
+                        </p>
+                      </div>
 
-          <div className="aspect-[3/4] overflow-hidden rounded-lg bg-[#102d24]">
-            {member?.avatar_url ? (
-              <img
-                src={member.avatar_url}
-                alt={memberName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-900 to-black text-2xl font-bold text-[#e2c77f] sm:text-4xl">
-                {memberName.charAt(0).toUpperCase()}
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2">
+                          <p className="text-[8px] uppercase text-white/45">
+                            Valid From
+                          </p>
+                          <p className="mt-1 text-[10px] font-semibold sm:text-xs">
+                            {formatDate(issueDate)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2">
+                          <p className="text-[8px] uppercase text-white/45">
+                            Valid Until
+                          </p>
+                          <p className="mt-1 text-[10px] font-semibold sm:text-xs">
+                            {formatDate(expiryDate)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* QR CODE */}
+                    <div className="flex min-w-0 flex-col items-center">
+                      <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-[#d6b568]/70 bg-white p-2 sm:h-28 sm:w-28">
+                        <QRCodeSVG
+                          value={qrValue}
+                          size={100}
+                          bgColor="#ffffff"
+                          fgColor="#071b16"
+                          level="H"
+                          className="h-full w-full"
+                        />
+                      </div>
+
+                      <p className="mt-3 text-center text-[8px] font-bold uppercase tracking-wider text-[#d8bd79]">
+                        Verify Card
+                      </p>
+
+                      <span
+                        className={`mt-3 rounded-full border px-2 py-1 text-center text-[8px] font-bold uppercase ${statusStyle(status)}`}
+                      >
+                        {status}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* CARD FOOTER */}
+                  <div className="mt-7 border-t border-[#c9a85b]/30 pt-5">
+                    <div className="flex items-center gap-4">
+                      <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded-md border border-[#f0d58a] bg-gradient-to-br from-[#f3df9e] via-[#c7a24b] to-[#8c6824]">
+                        <div className="absolute left-1/3 top-0 h-full w-px bg-[#8f6b28]/70" />
+                        <div className="absolute left-2/3 top-0 h-full w-px bg-[#8f6b28]/70" />
+                        <div className="absolute left-0 top-1/3 h-px w-full bg-[#8f6b28]/70" />
+                        <div className="absolute left-0 top-2/3 h-px w-full bg-[#8f6b28]/70" />
+                      </div>
+
+                      <div>
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-[#d8bd79]">
+                          Membership Identification
+                        </p>
+                        <p className="mt-1 text-[8px] leading-relaxed text-white/50">
+                          Official Celebrity Management Fan Membership.
+                          Privileges are subject to membership status.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap justify-between gap-2 border-t border-white/10 pt-4">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-[#d8bd79]">
+                        Celebrity Management
+                      </p>
+                      <p className="break-all font-mono text-[8px] text-white/40">
+                        ID: {card.membership_id}
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-2 text-center">
-          <p className="truncate text-[9px] font-bold uppercase tracking-wide text-white sm:text-xs">
-            {memberName.split(" ")[0]}
-          </p>
-
-          <p className="mt-1 text-[7px] uppercase tracking-wider text-[#c9a85b] sm:text-[9px]">
-            Cardholder
-          </p>
-        </div>
-      </div>
-
-      {/* MEMBER DETAILS */}
-      <div className="min-w-0 pt-1">
-
-        <p className="mb-3 text-[8px] font-bold uppercase tracking-[0.15em] text-[#d8bd79] sm:mb-5 sm:text-[10px]">
-          Membership Credentials
-        </p>
-
-        {/* Name */}
-        <div className="mb-3 border-b border-white/10 pb-2 sm:mb-4 sm:pb-3">
-          <p className="text-[7px] font-semibold uppercase tracking-[0.16em] text-white/45 sm:text-[9px]">
-            Full Name
-          </p>
-
-          <p className="mt-1 break-words text-xs font-bold leading-snug text-white sm:text-base md:text-lg">
-            {memberName}
-          </p>
-        </div>
-
-        {/* Membership ID */}
-        <div className="mb-3 border-b border-white/10 pb-2 sm:mb-4 sm:pb-3">
-          <p className="text-[7px] font-semibold uppercase tracking-[0.16em] text-white/45 sm:text-[9px]">
-            Membership Number
-          </p>
-
-          <p className="mt-1 break-all font-mono text-[10px] font-bold tracking-wide text-[#e4ca83] sm:text-sm">
-            {card.membership_id}
-          </p>
-        </div>
-
-        {/* Country */}
-        <div className="mb-3 sm:mb-4">
-          <p className="text-[7px] font-semibold uppercase tracking-[0.16em] text-white/45 sm:text-[9px]">
-            Country
-          </p>
-
-          <p className="mt-1 break-words text-[10px] font-semibold uppercase text-white/90 sm:text-xs">
-            {member?.country || "Nigeria"}
-          </p>
-        </div>
-
-        {/* Dates */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
-
-          <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2 sm:p-3">
-            <p className="text-[7px] font-semibold uppercase tracking-wider text-white/45 sm:text-[9px]">
-              Valid From
-            </p>
-
-            <p className="mt-1 text-[9px] font-semibold text-white sm:text-xs">
-              {issueDate ? formatDate(issueDate) : "—"}
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2 sm:p-3">
-            <p className="text-[7px] font-semibold uppercase tracking-wider text-white/45 sm:text-[9px]">
-              Valid Until
-            </p>
-
-            <p className="mt-1 text-[9px] font-semibold text-white sm:text-xs">
-              {expiryDate ? formatDate(expiryDate) : "—"}
-            </p>
-          </div>
-
-        </div>
-      </div>
-
-      {/* PHOTO AND QR CODE */}
-      <div className="flex min-w-0 flex-col items-center">
-
-        {/* Existing photo logic preserved */}
-        <div className="w-full overflow-hidden rounded-xl border border-[#c9a85b]/70 bg-[#102d24] p-0.5 sm:rounded-2xl">
-
-          <div className="aspect-[4/5] overflow-hidden rounded-lg">
-            {member?.avatar_url ? (
-              <img
-                src={member.avatar_url}
-                alt={memberName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-900 to-black text-xl font-bold text-[#e2c77f] sm:text-3xl">
-                {memberName.charAt(0).toUpperCase()}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <p className="mt-2 text-center text-[7px] font-bold uppercase tracking-wider text-[#d8bd79] sm:text-[9px]">
-          Verify Membership
-        </p>
-
-        {/* QR code */}
-        <div className="mt-2 flex h-[70px] w-[70px] items-center justify-center rounded-xl border border-[#d6b568]/70 bg-white p-1.5 shadow-lg sm:h-[100px] sm:w-[100px] sm:p-2">
-          <QRCodeSVG
-            value={qrValue}
-            size={100}
-            bgColor="#ffffff"
-            fgColor="#071b16"
-            level="H"
-            includeMargin={false}
-            className="h-full w-full"
-          />
-        </div>
-
-        {/* Status */}
-        <span
-          className={`mt-2 max-w-full rounded-full border px-2 py-1 text-center text-[7px] font-bold uppercase tracking-wider sm:px-3 sm:text-[9px] ${
-            status === "active"
-              ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
-              : status === "approved"
-                ? "border-blue-400/40 bg-blue-400/10 text-blue-300"
-                : status === "rejected" || status === "cancelled" || status === "expired"
-                  ? "border-red-400/40 bg-red-400/10 text-red-300"
-                  : "border-amber-400/40 bg-amber-400/10 text-amber-200"
-          }`}
-        >
-          {getStatusText(status)}
-        </span>
-      </div>
-    </div>
-
-    {/* GOLD CHIP AND CERTIFICATION */}
-    <div className="mt-5 border-t border-[#c9a85b]/30 pt-4 sm:mt-7 sm:pt-5">
-
-      <div className="flex items-center gap-3 sm:gap-5">
-
-        {/* Decorative membership chip */}
-        <div className="relative h-8 w-10 shrink-0 overflow-hidden rounded-md border border-[#f0d58a] bg-gradient-to-br from-[#f3df9e] via-[#c7a24b] to-[#8c6824] shadow-md sm:h-11 sm:w-14">
-
-          <div className="absolute left-1/3 top-0 h-full w-px bg-[#8f6b28]/70" />
-
-          <div className="absolute left-2/3 top-0 h-full w-px bg-[#8f6b28]/70" />
-
-          <div className="absolute left-0 top-1/3 h-px w-full bg-[#8f6b28]/70" />
-
-          <div className="absolute left-0 top-2/3 h-px w-full bg-[#8f6b28]/70" />
-
-          <div className="absolute inset-2 rounded-sm border border-[#8f6b28]/60" />
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <p className="text-[8px] font-bold uppercase tracking-[0.12em] text-[#d8bd79] sm:text-[10px]">
-            Membership Identification
-          </p>
-
-          <p className="mt-1 text-[8px] leading-relaxed text-white/60 sm:text-[10px]">
-            This card identifies the registered holder within
-            the Celebrity Management fan membership community.
-            Membership privileges are subject to the current
-            membership status and applicable terms.
-          </p>
-        </div>
-      </div>
-
-      {/* FOOTER */}
-      <div className="mt-4 flex flex-col gap-2 border-t border-white/10 pt-3 sm:flex-row sm:items-center sm:justify-between">
-
-        <p className="text-[8px] font-bold uppercase tracking-[0.15em] text-[#d8bd79] sm:text-[10px]">
-          Celebrity Management
-        </p>
-
-        <p className="break-all font-mono text-[7px] text-white/40 sm:text-[9px]">
-          ID: {card.membership_id}
-        </p>
-
-      </div>
-    </div>
-  </div>
-</div>
             </section>
 
             {/* MEMBER INFORMATION */}
-            <section className="mt-8 rounded-3xl border border-black/10 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
-                Member
+            <section className="rounded-3xl border border-[#c9a85b]/20 bg-white p-6 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a18445]">
+                Cardholder
               </p>
 
-              <h2 className="mt-2 text-xl font-semibold">
+              <h2 className="mt-2 text-xl font-bold">
                 Member Information
               </h2>
 
               <div className="mt-6 flex items-center gap-4">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-black text-xl font-bold text-white">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#071b16] text-xl font-bold text-[#d8bd79]">
                   {member?.avatar_url ? (
                     <img
                       src={member.avatar_url}
@@ -889,59 +716,29 @@ setLoading(false);
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    memberName
-                      .charAt(0)
-                      .toUpperCase()
+                    memberName.charAt(0).toUpperCase()
                   )}
                 </div>
 
-                <div>
-                  <h3 className="font-semibold">
-                    {memberName}
-                  </h3>
-
-                  <p className="mt-1 text-sm text-gray-500">
-                    {member?.email ||
-                      "No email"}
+                <div className="min-w-0">
+                  <h3 className="font-bold">{memberName}</h3>
+                  <p className="mt-1 break-all text-sm text-gray-500">
+                    {member?.email || "No email"}
                   </p>
                 </div>
               </div>
 
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <InfoItem
-                  label="Phone"
-                  value={member?.phone || "—"}
-                />
-
-                <InfoItem
-                  label="Country"
-                  value={member?.country || "—"}
-                />
-
-                <InfoItem
-                  label="Account Role"
-                  value={
-                    member?.role
-                      ? member.role.replace(
-                          "_",
-                          " "
-                        )
-                      : "—"
-                  }
-                />
-
-                <InfoItem
-                  label="Account Status"
-                  value={
-                    member?.status || "—"
-                  }
-                />
+                <InfoItem label="Phone" value={member?.phone || "—"} />
+                <InfoItem label="Country" value={member?.country || "—"} />
+                <InfoItem label="Account Role" value={member?.role || "—"} />
+                <InfoItem label="Account Status" value={member?.status || "—"} />
               </div>
 
               {member && (
                 <Link
                   href={`/management/members/${member.id}`}
-                  className="mt-6 inline-flex text-sm font-semibold underline underline-offset-4"
+                  className="mt-6 inline-flex text-sm font-bold text-[#9a7938] underline underline-offset-4"
                 >
                   View member profile →
                 </Link>
@@ -949,202 +746,164 @@ setLoading(false);
             </section>
           </div>
 
-          {/* =====================================================
-              RIGHT — MANAGEMENT CONTROLS
-          ====================================================== */}
+          {/* RIGHT COLUMN */}
           <aside className="space-y-6">
-            {/* MEMBERSHIP SETTINGS */}
-            <section className="rounded-3xl border border-black/10 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
-                Membership
+
+            {/* CARD SETTINGS */}
+            <section className="rounded-3xl border border-[#c9a85b]/20 bg-white p-6 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a18445]">
+                Membership Administration
               </p>
 
-              <h2 className="mt-2 text-xl font-semibold">
+              <h2 className="mt-2 text-xl font-bold">
                 Card Settings
               </h2>
 
               <div className="mt-6">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-400">
                   Membership ID
                 </label>
-
-                <div className="mt-2 rounded-xl bg-gray-50 px-4 py-3 font-mono text-sm font-semibold">
+                <div className="mt-2 rounded-xl bg-[#f3f3f0] px-4 py-3 font-mono text-sm font-bold">
                   {card.membership_id}
                 </div>
               </div>
 
               <div className="mt-6">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-400">
                   Membership Level
                 </label>
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
-                  {MEMBERSHIP_LEVELS.map(
-                    (level) => {
-                      const selected =
-                        membershipLevel ===
-                        level;
-
-                      return (
-                        <button
-                          key={level}
-                          type="button"
-                          onClick={() =>
-                            setMembershipLevel(
-                              level
-                            )
-                          }
-                          className={`rounded-xl border p-3 text-left capitalize transition ${
-                            selected
-                              ? "border-black bg-black text-white"
-                              : "border-black/10 bg-white hover:border-black/30"
-                          }`}
-                        >
-                          <span className="text-sm font-semibold">
-                            {level}
-                          </span>
-                        </button>
-                      );
-                    }
-                  )}
+                  {LEVELS.map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => setMembershipLevel(level)}
+                      className={`rounded-xl border p-3 text-sm font-bold capitalize transition ${
+                        membershipLevel === level
+                          ? "border-[#c9a85b] bg-[#071b16] text-[#e4ca83]"
+                          : "border-gray-200 bg-white text-gray-700 hover:border-[#c9a85b]"
+                      }`}
+                    >
+                      {level}
+                    </button>
+                  ))}
                 </div>
               </div>
 
               <div className="mt-6">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-400">
                   Status
                 </label>
 
                 <select
                   value={status}
                   onChange={(event) =>
-                    setStatus(
-                      event.target
-                        .value as FanCardStatus
-                    )
+                    setStatus(event.target.value as FanCardStatus)
                   }
-                  className="mt-2 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-black"
+                  className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#c9a85b]"
                 >
-                  {STATUS_OPTIONS.map(
-                    (option) => (
-                      <option
-                        key={option}
-                        value={option}
-                      >
-                        {option
-                          .charAt(0)
-                          .toUpperCase() +
-                          option.slice(1)}
-                      </option>
-                    )
-                  )}
+                  {STATUSES.map((option) => (
+                    <option key={option} value={option}>
+                      {option.charAt(0).toUpperCase() + option.slice(1)}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div className="mt-5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-400">
                   Valid From
                 </label>
-
                 <input
                   type="date"
                   value={issueDate}
-                  onChange={(event) =>
-                    setIssueDate(
-                      event.target.value
-                    )
-                  }
-                  className="mt-2 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-black"
+                  onChange={(event) => setIssueDate(event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#c9a85b]"
                 />
               </div>
 
               <div className="mt-5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-400">
                   Valid Until
                 </label>
-
                 <input
                   type="date"
                   value={expiryDate}
-                  onChange={(event) =>
-                    setExpiryDate(
-                      event.target.value
-                    )
-                  }
-                  className="mt-2 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:border-black"
+                  onChange={(event) => setExpiryDate(event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#c9a85b]"
                 />
               </div>
             </section>
 
-            {/* REJECTION */}
-            <section className="rounded-3xl border border-black/10 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
-                Review
+            {/* REJECTION REASON */}
+            <section className="rounded-3xl border border-[#c9a85b]/20 bg-white p-6 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a18445]">
+                Application Review
               </p>
 
-              <h2 className="mt-2 text-lg font-semibold">
+              <h2 className="mt-2 text-lg font-bold">
                 Rejection Reason
               </h2>
 
               <textarea
                 value={rejectionReason}
                 onChange={(event) =>
-                  setRejectionReason(
-                    event.target.value
-                  )
+                  setRejectionReason(event.target.value)
                 }
                 rows={4}
                 placeholder="Enter a reason if the application is rejected..."
-                className="mt-4 w-full resize-none rounded-2xl border border-black/10 px-4 py-3 text-sm outline-none focus:border-black"
+                className="mt-4 w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#c9a85b]"
               />
             </section>
 
-            {/* NOTES */}
-            <section className="rounded-3xl border border-black/10 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+            {/* MANAGEMENT NOTES */}
+            <section className="rounded-3xl border border-[#c9a85b]/20 bg-white p-6 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a18445]">
                 Internal
               </p>
 
-              <h2 className="mt-2 text-lg font-semibold">
+              <h2 className="mt-2 text-lg font-bold">
                 Management Notes
               </h2>
 
               <textarea
                 value={notes}
-                onChange={(event) =>
-                  setNotes(event.target.value)
-                }
+                onChange={(event) => setNotes(event.target.value)}
                 rows={4}
                 placeholder="Add internal notes..."
-                className="mt-4 w-full resize-none rounded-2xl border border-black/10 px-4 py-3 text-sm outline-none focus:border-black"
+                className="mt-4 w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#c9a85b]"
               />
             </section>
 
-            {/* ACTIONS */}
-            <section className="rounded-3xl border border-black/10 bg-white p-6">
-              <h2 className="text-lg font-semibold">
+            {/* ACTION BUTTONS */}
+            <section className="rounded-3xl border border-[#c9a85b]/30 bg-[#071b16] p-6 text-white shadow-lg">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#d8bd79]">
+                Administration
+              </p>
+
+              <h2 className="mt-2 text-lg font-bold">
                 Management Actions
               </h2>
 
               <div className="mt-5 space-y-3">
+
                 {card.status === "pending" && (
                   <>
                     <button
                       type="button"
                       onClick={approveCard}
                       disabled={saving}
-                      className="w-full rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+                      className="w-full rounded-xl bg-gradient-to-r from-[#e8d49b] to-[#c9a85b] px-4 py-3 text-sm font-bold text-[#071b16] transition hover:brightness-110 disabled:opacity-50"
                     >
-                      {saving
-                        ? "Processing..."
-                        : "Approve Application"}
+                      {saving ? "Processing..." : "Approve Application"}
                     </button>
 
                     <button
                       type="button"
                       onClick={rejectCard}
                       disabled={saving}
-                      className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      className="w-full rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
                     >
                       Reject Application
                     </button>
@@ -1156,11 +915,9 @@ setLoading(false);
                     type="button"
                     onClick={activateCard}
                     disabled={saving}
-                    className="w-full rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+                    className="w-full rounded-xl bg-gradient-to-r from-[#e8d49b] to-[#c9a85b] px-4 py-3 text-sm font-bold text-[#071b16] disabled:opacity-50"
                   >
-                    {saving
-                      ? "Processing..."
-                      : "Activate Card"}
+                    {saving ? "Processing..." : "Activate Card"}
                   </button>
                 )}
 
@@ -1169,11 +926,9 @@ setLoading(false);
                     type="button"
                     onClick={cancelCard}
                     disabled={saving}
-                    className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                    className="w-full rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-300 disabled:opacity-50"
                   >
-                    {saving
-                      ? "Processing..."
-                      : "Cancel Card"}
+                    {saving ? "Processing..." : "Cancel Card"}
                   </button>
                 )}
 
@@ -1181,73 +936,65 @@ setLoading(false);
                   type="button"
                   onClick={saveChanges}
                   disabled={saving}
-                  className="w-full rounded-xl border border-black/10 px-4 py-3 text-sm font-semibold transition hover:bg-gray-50 disabled:opacity-50"
+                  className="w-full rounded-xl border border-[#c9a85b]/40 px-4 py-3 text-sm font-bold text-[#e4ca83] transition hover:bg-white/5 disabled:opacity-50"
                 >
-                  {saving
-                    ? "Saving..."
-                    : "Save Changes"}
+                  {saving ? "Saving..." : "Save Changes"}
                 </button>
               </div>
             </section>
 
-            {/* VERIFICATION */}
-            <section className="rounded-3xl border border-black/10 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+            {/* QR VERIFICATION */}
+            <section className="rounded-3xl border border-[#c9a85b]/20 bg-white p-6 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a18445]">
                 Verification
               </p>
 
-              <h2 className="mt-2 text-lg font-semibold">
+              <h2 className="mt-2 text-lg font-bold">
                 QR Verification
               </h2>
 
-              <div className="mt-5 flex justify-center rounded-2xl bg-gray-50 p-6">
+              <div className="mt-5 flex justify-center rounded-2xl bg-[#f3f3f0] p-6">
                 <QRCodeSVG
                   value={qrValue}
                   size={150}
                   bgColor="#ffffff"
-                  fgColor="#111111"
+                  fgColor="#071b16"
                   level="H"
                   includeMargin
                 />
               </div>
 
-              <p className="mt-4 break-all rounded-xl bg-gray-50 p-3 text-center font-mono text-[10px] text-gray-500">
+              <p className="mt-4 break-all rounded-xl bg-[#f3f3f0] p-3 text-center font-mono text-[10px] text-gray-500">
                 {qrValue}
               </p>
             </section>
 
-            {/* ACTIVITY */}
-            <section className="rounded-3xl border border-black/10 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+            {/* ACTIVITY TIMELINE */}
+            <section className="rounded-3xl border border-[#c9a85b]/20 bg-white p-6 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a18445]">
                 Activity
               </p>
 
-              <h2 className="mt-2 text-lg font-semibold">
+              <h2 className="mt-2 text-lg font-bold">
                 Timeline
               </h2>
 
               <div className="mt-6 space-y-5">
                 <TimelineItem
                   title="Application created"
-                  value={formatDateTime(
-                    card.created_at
-                  )}
+                  value={formatDateTime(card.created_at)}
                 />
 
                 {card.approved_at && (
                   <TimelineItem
                     title="Approved"
-                    value={formatDateTime(
-                      card.approved_at
-                    )}
+                    value={formatDateTime(card.approved_at)}
                   />
                 )}
 
                 <TimelineItem
                   title="Last updated"
-                  value={formatDateTime(
-                    card.updated_at
-                  )}
+                  value={formatDateTime(card.updated_at)}
                 />
               </div>
             </section>
@@ -1258,34 +1005,6 @@ setLoading(false);
   );
 }
 
-/* ============================================================
-   CARD INFORMATION ROW
-============================================================ */
-
-function CardInfoRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="mb-[5px] flex items-baseline gap-1 text-[8px] leading-tight sm:mb-2 sm:text-[11px] md:text-[13px]">
-      <span className="shrink-0 font-black text-[#222]">
-        {label}:
-      </span>
-
-      <span className="min-w-0 truncate font-semibold uppercase text-[#333]">
-        {value}
-      </span>
-    </div>
-  );
-}
-
-/* ============================================================
-   INFO ITEM
-============================================================ */
-
 function InfoItem({
   label,
   value,
@@ -1294,21 +1013,16 @@ function InfoItem({
   value: string;
 }) {
   return (
-    <div className="rounded-2xl bg-gray-50 p-4">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+    <div className="rounded-2xl bg-[#f3f3f0] p-4">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
         {label}
       </p>
-
-      <p className="mt-1 break-words text-sm font-medium capitalize text-gray-800">
+      <p className="mt-1 break-words text-sm font-semibold capitalize text-gray-800">
         {value}
       </p>
     </div>
   );
 }
-
-/* ============================================================
-   TIMELINE
-============================================================ */
 
 function TimelineItem({
   title,
@@ -1319,16 +1033,10 @@ function TimelineItem({
 }) {
   return (
     <div className="flex gap-3">
-      <div className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-black" />
-
+      <div className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#c9a85b]" />
       <div>
-        <p className="text-sm font-medium">
-          {title}
-        </p>
-
-        <p className="mt-1 text-xs text-gray-500">
-          {value}
-        </p>
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="mt-1 text-xs text-gray-500">{value}</p>
       </div>
     </div>
   );

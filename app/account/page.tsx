@@ -13,6 +13,7 @@ type Profile = {
   phone: string | null;
   role: string;
   status: string;
+  avatar_url: string | null;
 };
 
 type FanCard = {
@@ -62,13 +63,14 @@ export default function AccountPage() {
       const { data: profileData, error: profileError } = await supabase
         .from("profiles")
         .select(`
-          id,
-          full_name,
-          display_name,
-          email,
-          phone,
-          role,
-          status
+  id,
+  full_name,
+  display_name,
+  email,
+  phone,
+  role,
+  status,
+  avatar_url
         `)
         .eq("id", user.id)
         .maybeSingle();
@@ -370,9 +372,17 @@ export default function AccountPage() {
                 href="/account/profile"
                 className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-2 shadow-sm sm:gap-3 sm:pr-4"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#172a4d] text-xs font-bold text-white">
-                  {displayName.charAt(0).toUpperCase()}
-                </span>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-500 text-sm font-bold text-white">
+  {profile?.avatar_url ? (
+    <img
+      src={profile.avatar_url}
+      alt={`${displayName}'s profile`}
+      className="h-full w-full object-cover"
+    />
+  ) : (
+    displayName.charAt(0).toUpperCase()
+  )}
+</span>
 
                 <span className="hidden text-sm font-semibold text-[#172033] sm:block">
                   {displayName}
@@ -425,9 +435,17 @@ export default function AccountPage() {
 
                   <div className="mt-4 flex items-center gap-3">
 
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-sm font-bold text-white">
-                      {displayName.charAt(0).toUpperCase()}
-                    </span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#172a4d] text-xs font-bold text-white">
+  {profile?.avatar_url ? (
+    <img
+      src={profile.avatar_url}
+      alt={`${displayName}'s profile`}
+      className="h-full w-full object-cover"
+    />
+  ) : (
+    displayName.charAt(0).toUpperCase()
+  )}
+</span>
 
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">

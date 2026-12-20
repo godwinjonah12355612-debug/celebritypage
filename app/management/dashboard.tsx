@@ -1,6 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useMemo,
@@ -79,6 +80,30 @@ export default function Dashboard({
   profile,
 }: DashboardProps) {
   const supabase = useMemo(() => createClient(), []);
+
+  const router = useRouter();
+const [loggingOut, setLoggingOut] = useState(false);
+
+async function handleLogout() {
+  if (loggingOut) return;
+
+  setLoggingOut(true);
+
+  try {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      throw error;
+    }
+
+    router.replace("/member/login");
+    router.refresh();
+  } catch (error) {
+    console.error("Logout error:", error);
+    alert("Unable to log out. Please try again.");
+    setLoggingOut(false);
+  }
+}
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -636,10 +661,20 @@ export default function Dashboard({
                 </p>
               </div>
             </div>
+<div className="flex items-center gap-3">
 
-            <div className="flex items-center gap-3">
+  {/* LOG OUT BUTTON */}
+  <button
+    type="button"
+    onClick={handleLogout}
+    disabled={loggingOut}
+    className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    <span>↪</span>
+    {loggingOut ? "Logging out..." : "Log Out"}
+  </button>
 
-              {/* MESSAGE BUTTON */}
+  {/* MESSAGE BUTTON */}
               <Link
                 href="/management/messages"
                 className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-blue-200 hover:text-blue-600"

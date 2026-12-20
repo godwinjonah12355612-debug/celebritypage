@@ -133,6 +133,12 @@ export default function Home() {
             >
               About
             </Link>
+            <Link
+  href="/donate"
+  className="rounded-full bg-[#c9a45c] px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-[#b89145]"
+>
+  Donate
+</Link>
 
             <Link
               href="/contact"
@@ -239,6 +245,13 @@ export default function Home() {
                 >
                   About
                 </Link>
+                <Link
+  href="/donate"
+  onClick={closeMobileMenu}
+  className="border-b border-black/10 py-4 text-base font-semibold text-[#b89145]"
+>
+  Donate
+</Link>
 
                 <Link
                   href="/contact"
@@ -741,6 +754,9 @@ export default function Home() {
               <Link href="/booking" className="hover:text-black">
                 Bookings
               </Link>
+              <Link href="/donate" className="hover:text-black">
+  Donate
+</Link>
 
               <Link href="/contact" className="hover:text-black">
                 Contact

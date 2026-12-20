@@ -15,6 +15,7 @@ type Profile = {
   country: string | null;
   avatar_url: string | null;
 };
+
 type Celebrity = {
   id: string;
   name: string;
@@ -22,6 +23,7 @@ type Celebrity = {
   category: string;
   image_url: string | null;
 };
+
 type FanCard = {
   id: string;
   member_id: string;
@@ -90,14 +92,15 @@ export default function FanCardApplyPage() {
 
   const [existingCard, setExistingCard] =
     useState<FanCard | null>(null);
-    const [celebrities, setCelebrities] =
-  useState<Celebrity[]>([]);
 
-const [selectedCelebrityId, setSelectedCelebrityId] =
-  useState("");
+  const [celebrities, setCelebrities] =
+    useState<Celebrity[]>([]);
 
-const [selectedCelebrity, setSelectedCelebrity] =
-  useState<Celebrity | null>(null);
+  const [selectedCelebrityId, setSelectedCelebrityId] =
+    useState("");
+
+  const [selectedCelebrity, setSelectedCelebrity] =
+    useState<Celebrity | null>(null);
 
   const [notes, setNotes] = useState("");
 
@@ -156,78 +159,73 @@ const [selectedCelebrity, setSelectedCelebrity] =
     }
 
     setProfile(profileData as Profile);
-    // Read the celebrity slug from the application URL.
-// Example: /fan-card/apply?celebrity=taylor-swift
-const searchParams = new URLSearchParams(
-  window.location.search
-);
 
-const celebritySlug = searchParams.get("celebrity");
+    const searchParams = new URLSearchParams(
+      window.location.search
+    );
 
-// Load active celebrities from Supabase.
-const {
-  data: celebrityData,
-  error: celebrityError,
-} = await supabase
-  .from("celebrities")
-  .select("id, name, slug, category, image_url")
-  .eq("management_status", "active")
-  .order("name", { ascending: true });
-
-if (celebrityError) {
-  console.error(
-    "CELEBRITY LOAD ERROR:",
-    celebrityError
-  );
-
-  setErrorMessage(
-    "We could not load the available celebrities."
-  );
-} else {
-  const availableCelebrities =
-    (celebrityData || []) as Celebrity[];
-
-  setCelebrities(availableCelebrities);
-
-  // Automatically select the celebrity whose profile
-  // the member visited.
-  if (celebritySlug) {
-    const matchedCelebrity =
-      availableCelebrities.find(
-        (item) => item.slug === celebritySlug
-      );
-
-    if (matchedCelebrity) {
-      setSelectedCelebrityId(matchedCelebrity.id);
-      setSelectedCelebrity(matchedCelebrity);
-    }
-  }
-}
+    const celebritySlug = searchParams.get("celebrity");
 
     const {
-  data: cardData,
-  error: cardError,
-} = await supabase
-  .from("fan_cards")
-  .select(`
-    id,
-    member_id,
-    membership_id,
-    celebrity_id,
-    membership_level,
-    status,
-    issue_date,
-    expiry_date,
-    rejection_reason,
-    notes
-  `)
-  .eq("member_id", user.id)
-  .order("created_at", {
-    ascending: false,
-  })
-  .limit(1)
-  .maybeSingle();
-      
+      data: celebrityData,
+      error: celebrityError,
+    } = await supabase
+      .from("celebrities")
+      .select("id, name, slug, category, image_url")
+      .eq("management_status", "active")
+      .order("name", { ascending: true });
+
+    if (celebrityError) {
+      console.error(
+        "CELEBRITY LOAD ERROR:",
+        celebrityError
+      );
+
+      setErrorMessage(
+        "We could not load the available celebrities."
+      );
+    } else {
+      const availableCelebrities =
+        (celebrityData || []) as Celebrity[];
+
+      setCelebrities(availableCelebrities);
+
+      if (celebritySlug) {
+        const matchedCelebrity =
+          availableCelebrities.find(
+            (item) => item.slug === celebritySlug
+          );
+
+        if (matchedCelebrity) {
+          setSelectedCelebrityId(matchedCelebrity.id);
+          setSelectedCelebrity(matchedCelebrity);
+        }
+      }
+    }
+
+    const {
+      data: cardData,
+      error: cardError,
+    } = await supabase
+      .from("fan_cards")
+      .select(`
+        id,
+        member_id,
+        membership_id,
+        celebrity_id,
+        membership_level,
+        status,
+        issue_date,
+        expiry_date,
+        rejection_reason,
+        notes
+      `)
+      .eq("member_id", user.id)
+      .order("created_at", {
+        ascending: false,
+      })
+      .limit(1)
+      .maybeSingle();
 
     if (cardError) {
       console.error(
@@ -239,39 +237,39 @@ if (celebrityError) {
         "We could not check your fan card application."
       );
     } else if (cardData) {
-  const existingFanCard = cardData as FanCard;
+      const existingFanCard = cardData as FanCard;
 
-  setExistingCard(existingFanCard);
-  setNotes(existingFanCard.notes || "");
+      setExistingCard(existingFanCard);
+      setNotes(existingFanCard.notes || "");
 
-  // Load the celebrity associated with this fan card.
-  if (existingFanCard.celebrity_id) {
-    const {
-      data: existingCelebrity,
-      error: existingCelebrityError,
-    } = await supabase
-      .from("celebrities")
-      .select("id, name, slug, category, image_url")
-      .eq("id", existingFanCard.celebrity_id)
-      .maybeSingle();
+      if (existingFanCard.celebrity_id) {
+        const {
+          data: existingCelebrity,
+          error: existingCelebrityError,
+        } = await supabase
+          .from("celebrities")
+          .select("id, name, slug, category, image_url")
+          .eq("id", existingFanCard.celebrity_id)
+          .maybeSingle();
 
-    if (existingCelebrityError) {
-      console.error(
-        "FAN CARD CELEBRITY ERROR:",
-        existingCelebrityError
-      );
-    } else if (existingCelebrity) {
-      const celebrity =
-        existingCelebrity as Celebrity;
+        if (existingCelebrityError) {
+          console.error(
+            "FAN CARD CELEBRITY ERROR:",
+            existingCelebrityError
+          );
+        } else if (existingCelebrity) {
+          const celebrity =
+            existingCelebrity as Celebrity;
 
-      setSelectedCelebrity(celebrity);
-      setSelectedCelebrityId(celebrity.id);
+          setSelectedCelebrity(celebrity);
+          setSelectedCelebrityId(celebrity.id);
+        }
+      }
     }
-  }
-}
+
     setLoading(false);
   }
-  async function handleSubmit(
+    async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
@@ -279,7 +277,8 @@ if (celebrityError) {
     setSubmitting(true);
     setErrorMessage("");
     setSuccessMessage("");
-        if (!selectedCelebrityId) {
+
+    if (!selectedCelebrityId) {
       setErrorMessage(
         "Please select a celebrity for your fan card."
       );
@@ -297,11 +296,6 @@ if (celebrityError) {
       return;
     }
 
-    /*
-      Do not create another application when the member
-      already has an active, pending, or approved card.
-    */
-
     if (
       existingCard &&
       ["pending", "approved", "active"].includes(
@@ -315,12 +309,6 @@ if (celebrityError) {
       setSubmitting(false);
       return;
     }
-
-    /*
-      Generate membership ID.
-      Example:
-      CM-2026-0001
-    */
 
     const {
       count: cardCount,
@@ -359,7 +347,7 @@ if (celebrityError) {
       error,
     } = await supabase
       .from("fan_cards")
-            .insert({
+      .insert({
         member_id: user.id,
         celebrity_id: selectedCelebrityId,
         membership_id: membershipId,
@@ -367,7 +355,7 @@ if (celebrityError) {
         status: "pending",
         notes: notes.trim() || null,
       })
-            .select(`
+      .select(`
         id,
         member_id,
         membership_id,
@@ -429,12 +417,6 @@ if (celebrityError) {
     profile?.full_name ||
     "MEMBER";
 
-  /*
-    ============================================================
-    EXISTING APPLICATION
-  ============================================================
-  */
-
   if (existingCard) {
     const isPending =
       existingCard.status === "pending";
@@ -450,7 +432,6 @@ if (celebrityError) {
 
     return (
       <main className="min-h-screen bg-[#f1f1ee] text-black">
-        {/* HEADER */}
         <header className="border-b border-black/10 bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-6">
             <Link
@@ -502,30 +483,25 @@ if (celebrityError) {
             </div>
           )}
 
-          {/* ACTIVE CARD */}
-
           {isActive && (
             <FanCardVisual
-  profile={profile}
-  memberName={displayName}
-  card={existingCard}
-  celebrity={selectedCelebrity}
-  active
-/>
-            
+              profile={profile}
+              memberName={displayName}
+              card={existingCard}
+              celebrity={selectedCelebrity}
+              active
+            />
           )}
-
-          {/* PENDING / APPROVED / REJECTED */}
 
           {!isActive && (
             <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
               <div>
                 <FanCardVisual
-  profile={profile}
-  memberName={displayName}
-  card={existingCard}
-  celebrity={selectedCelebrity}
-/>
+                  profile={profile}
+                  memberName={displayName}
+                  card={existingCard}
+                  celebrity={selectedCelebrity}
+                />
               </div>
 
               <div>
@@ -553,17 +529,14 @@ if (celebrityError) {
                         existingCard.status
                       )}`}
                     >
-                      {formatStatus(
-                        existingCard.status
-                      )}
+                      {formatStatus(existingCard.status)}
                     </span>
                   </div>
 
                   {isPending && (
                     <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
                       <p className="text-sm font-semibold text-amber-900">
-                        Your application has been
-                        received.
+                        Your application has been received.
                       </p>
 
                       <p className="mt-2 text-sm leading-6 text-amber-800/70">
@@ -603,9 +576,7 @@ if (celebrityError) {
                           </p>
 
                           <p className="mt-1 text-sm leading-6 text-red-800/75">
-                            {
-                              existingCard.rejection_reason
-                            }
+                            {existingCard.rejection_reason}
                           </p>
                         </>
                       )}
@@ -616,30 +587,23 @@ if (celebrityError) {
                     <InfoRow
                       label="Membership ID"
                       value={
-                        existingCard.membership_id ||
-                        "Pending"
+                        existingCard.membership_id || "Pending"
                       }
                     />
 
                     <InfoRow
                       label="Membership Level"
-                      value={
-                        existingCard.membership_level
-                      }
+                      value={existingCard.membership_level}
                     />
 
                     <InfoRow
                       label="Valid From"
-                      value={formatDate(
-                        existingCard.issue_date
-                      )}
+                      value={formatDate(existingCard.issue_date)}
                     />
 
                     <InfoRow
                       label="Valid Until"
-                      value={formatDate(
-                        existingCard.expiry_date
-                      )}
+                      value={formatDate(existingCard.expiry_date)}
                     />
                   </div>
 
@@ -668,16 +632,8 @@ if (celebrityError) {
       </main>
     );
   }
-
-  /*
-    ============================================================
-    NEW APPLICATION
-  ============================================================
-  */
-
-  return (
+    return (
     <main className="min-h-screen bg-[#f1f1ee] text-black">
-      {/* HEADER */}
       <header className="border-b border-black/10 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-6">
           <Link
@@ -742,8 +698,6 @@ if (celebrityError) {
         )}
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_430px]">
-          {/* APPLICATION FORM */}
-
           <section>
             <form
               onSubmit={handleSubmit}
@@ -761,45 +715,32 @@ if (celebrityError) {
                 <ProfileField
                   label="Full Name"
                   value={
-                    profile?.full_name ||
-                    "Not provided"
+                    profile?.full_name || "Not provided"
                   }
                 />
 
                 <ProfileField
                   label="Display Name"
                   value={
-                    profile?.display_name ||
-                    "Not provided"
+                    profile?.display_name || "Not provided"
                   }
                 />
 
                 <ProfileField
                   label="Email"
-                  value={
-                    profile?.email ||
-                    "Not provided"
-                  }
+                  value={profile?.email || "Not provided"}
                 />
 
                 <ProfileField
                   label="Phone"
-                  value={
-                    profile?.phone ||
-                    "Not provided"
-                  }
+                  value={profile?.phone || "Not provided"}
                 />
 
                 <ProfileField
                   label="Country"
-                  value={
-                    profile?.country ||
-                    "Not provided"
-                  }
+                  value={profile?.country || "Not provided"}
                 />
-                            </div>
-
-              {/* CELEBRITY SELECTION */}
+              </div>
 
               <div className="mt-8 border-t border-black/10 pt-7">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-black/35">
@@ -819,17 +760,13 @@ if (celebrityError) {
                   id="celebrity"
                   value={selectedCelebrityId}
                   onChange={(event) => {
-                    const celebrityId =
-                      event.target.value;
+                    const celebrityId = event.target.value;
 
-                    setSelectedCelebrityId(
-                      celebrityId
-                    );
+                    setSelectedCelebrityId(celebrityId);
 
                     const celebrity =
                       celebrities.find(
-                        (item) =>
-                          item.id === celebrityId
+                        (item) => item.id === celebrityId
                       ) ?? null;
 
                     setSelectedCelebrity(celebrity);
@@ -882,8 +819,6 @@ if (celebrityError) {
                 )}
               </div>
 
-              {/* MEMBERSHIP */}
-
               <div className="mt-8 border-t border-black/10 pt-7">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-black/35">
                   Membership
@@ -915,8 +850,7 @@ if (celebrityError) {
                   </div>
                 </div>
               </div>
-
-              <div className="mt-8">
+                            <div className="mt-8">
                 <label
                   htmlFor="notes"
                   className="text-xs font-semibold text-black/60"
@@ -966,19 +900,18 @@ if (celebrityError) {
             </form>
           </section>
 
-          {/* CARD PREVIEW */}
-
           <aside>
             <div className="sticky top-6">
               <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-black/35">
                 Card Preview
               </p>
 
-                            <FanCardPreview
+              <FanCardPreview
                 profile={profile}
                 memberName={displayName}
                 celebrity={selectedCelebrity}
               />
+
               <div className="mt-5 rounded-3xl border border-black/10 bg-white p-6">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-black/35">
                   What happens next
@@ -1019,7 +952,7 @@ if (celebrityError) {
 }
 
 /* ============================================================
-   FAN CARD PREVIEW
+   FAN CARD PREVIEW — GOLD MEMBERSHIP DESIGN
 ============================================================ */
 
 function FanCardPreview({
@@ -1032,55 +965,32 @@ function FanCardPreview({
   celebrity: Celebrity | null;
 }) {
   return (
-    <div className="group relative aspect-auto w-full overflow-hidden rounded-[28px] border-[3px] border-[#8f7228] bg-gradient-to-br from-[#f4f1e7] via-[#e8e4d8] to-[#d8d3c5] shadow-[0_25px_60px_rgba(0,0,0,0.22)] sm:aspect-[1.586/1]">
+    <div className="relative mx-auto w-full max-w-[620px] overflow-hidden rounded-[18px] border-[3px] border-[#987326] bg-gradient-to-br from-[#f7e8a9] via-[#e7cd79] to-[#c9a64f] p-3 shadow-[0_18px_45px_rgba(0,0,0,0.22)] sm:rounded-[22px] sm:p-5">
+      <div className="pointer-events-none absolute inset-[5px] rounded-[12px] border border-[#fff2bd]/80 sm:inset-[7px] sm:rounded-[16px]" />
 
-      {/* PREMIUM INNER BORDER */}
-      <div className="pointer-events-none absolute inset-[5px] rounded-[23px] border border-[#b89a4a]/60" />
-
-      {/* GOLD CORNER ACCENTS */}
-      <div className="pointer-events-none absolute -left-10 -top-10 h-28 w-28 rounded-full border-[12px] border-[#c5a24b]/20" />
-
-      <div className="pointer-events-none absolute -bottom-12 -right-12 h-32 w-32 rounded-full border-[14px] border-[#c5a24b]/20" />
-
-      {/* PREMIUM LIGHT */}
-      <div className="pointer-events-none absolute -left-20 top-1/2 h-40 w-72 -translate-y-1/2 rotate-[-25deg] bg-white/20 blur-2xl" />
-
-      {/* SECURITY GRID */}
       <div
-        className="pointer-events-none absolute inset-0 opacity-40"
+        className="pointer-events-none absolute inset-0 opacity-20"
         style={{
-          backgroundImage: `
-            linear-gradient(rgba(0,0,0,.045) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0,0,0,.045) 1px, transparent 1px)
-          `,
-          backgroundSize: "5px 5px",
+          backgroundImage:
+            "linear-gradient(135deg, transparent 48%, rgba(255,255,255,.7) 49%, transparent 51%)",
+          backgroundSize: "18px 18px",
         }}
       />
 
-      <div className="relative z-10 p-4 sm:p-5">
-        {/* HEADER */}
-
-        <div className="text-center">
-          <h2 className="text-[22px] font-black tracking-tight text-[#555]">
-            CELEBRITY MANAGEMENT
+      <div className="relative z-10">
+        <header className="text-center">
+          <h2 className="text-[clamp(20px,5vw,34px)] font-black leading-none tracking-tight text-[#17120a]">
+            MY FANS
           </h2>
 
-          <p className="mt-1 text-[9px] font-black uppercase tracking-[0.1em] text-[#b3362f]">
-            OFFICIAL FAN CARD
+          <p className="mt-1 text-[clamp(9px,2vw,15px)] font-semibold italic tracking-wide text-[#72551b]">
+            membership card
           </p>
+        </header>
 
-          <p className="mt-1 text-[8px] font-bold uppercase tracking-wider text-[#777]">
-            APPLICATION / PENDING
-          </p>
-        </div>
-
-        {/* CARD BODY */}
-
-        <div className="mt-5 grid grid-cols-[75px_minmax(0,1fr)_78px] gap-3">
-          {/* LARGE PHOTO */}
-
-          <div>
-            <div className="aspect-[3/4] overflow-hidden rounded-xl border-2 border-[#8f7228] bg-[#ddd] shadow-md">
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:mt-5 sm:gap-4">
+          <div className="min-w-0">
+            <div className="mx-auto aspect-[4/5] w-full max-w-[112px] overflow-hidden rounded-[8px] border-2 border-[#8b6926] bg-[#e8dba9] shadow-md sm:rounded-[10px]">
               {profile?.avatar_url ? (
                 <img
                   src={profile.avatar_url}
@@ -1088,145 +998,70 @@ function FanCardPreview({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full items-center justify-center bg-[#333] text-2xl font-black text-white">
-                  {memberName
-                    .charAt(0)
-                    .toUpperCase()}
+                <div className="flex h-full items-center justify-center text-2xl font-black text-[#6f531e]">
+                  {memberName.charAt(0).toUpperCase()}
                 </div>
               )}
             </div>
 
-            <div className="mt-3 border-b border-[#777] pb-1 text-center">
-              <span className="font-serif text-xs italic text-[#444]">
-                {memberName
-                  .split(" ")[0]}
-              </span>
+            <p className="mt-1.5 truncate text-center text-[clamp(8px,1.8vw,12px)] font-bold text-[#2c2110]">
+              {memberName}
+            </p>
+
+            <p className="text-center text-[7px] font-semibold uppercase tracking-wide text-[#72551b] sm:text-[9px]">
+              Fan member
+            </p>
+          </div>
+
+          <div className="flex min-w-0 flex-col items-center text-center text-[#4b3814]">
+            <span className="text-[clamp(34px,8vw,58px)] leading-[0.9]">
+              ♛
+            </span>
+
+            <span className="mt-1 text-[clamp(24px,6vw,42px)] font-black leading-none tracking-tight">
+              VIP
+            </span>
+
+            <span className="mt-1 max-w-[100px] text-[clamp(7px,1.6vw,10px)] font-bold uppercase leading-tight tracking-wide">
+              Crown Club Member
+            </span>
+          </div>
+
+          <div className="min-w-0">
+            <div className="mx-auto aspect-[4/5] w-full max-w-[112px] overflow-hidden rounded-[8px] border-2 border-[#8b6926] bg-[#e8dba9] shadow-md sm:rounded-[10px]">
+              {celebrity?.image_url ? (
+                <img
+                  src={celebrity.image_url}
+                  alt={celebrity.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-2xl font-black text-[#6f531e]">
+                  {celebrity?.name?.charAt(0) || "★"}
+                </div>
+              )}
             </div>
 
-            <p className="mt-1 text-center text-[6px] font-bold uppercase text-[#777]">
-              Signature
-            </p>
-          </div>
-
-          {/* INFORMATION */}
-
-          <div className="pt-1">
-            <p className="mb-3 text-center text-[8px] font-black uppercase leading-tight text-[#b3362f]">
-              PRIVATE VIP ACCESS
-              <br />
-              AUTHORIZATION
+            <p className="mt-1.5 truncate text-center text-[clamp(8px,1.8vw,12px)] font-bold text-[#2c2110]">
+              {celebrity?.name || "Select Celebrity"}
             </p>
 
-            <CardRow
-              label="NAME"
-              value={memberName}
-            />
-
-            <CardRow
-              label="COUNTRY"
-              value={
-                profile?.country ||
-                "NIGERIA"
-              }
-            />
-
-            <CardRow
-              label="LEVEL"
-              value="STANDARD"
-            />
-
-            <CardRow
-              label="STATUS"
-              value="PENDING"
-            />
-
-            <CardRow
-              label="REG"
-              value="PENDING"
-            />
-
-            <CardRow
-              label="VALID"
-              value="PENDING"
-            />
-
-            <CardRow
-              label="I.D. NO"
-              value="AFTER APPROVAL"
-            />
-          </div>
-
-         {/* SELECTED CELEBRITY */}
-
-<div className="flex min-w-0 flex-col items-center">
-  {/* CELEBRITY PHOTO */}
-  <div className="aspect-[4/5] w-full overflow-hidden rounded-xl border-2 border-[#8f7228] bg-[#ddd] shadow-md">
-    {celebrity?.image_url ? (
-      <img
-        src={celebrity.image_url}
-        alt={celebrity.name}
-        className="h-full w-full object-cover"
-      />
-    ) : (
-      <div className="flex h-full items-center justify-center bg-[#333] text-center text-xs font-bold text-white">
-        {celebrity?.name?.charAt(0) || "CM"}
-      </div>
-    )}
-  </div>
-
-  {/* CELEBRITY NAME */}
-  <p className="mt-2 w-full truncate text-center text-[8px] font-black uppercase text-[#444]">
-    {celebrity?.name || "Select Celebrity"}
-  </p>
-
-  <p className="mt-1 text-center text-[6px] font-bold uppercase text-[#777]">
-    FEATURED CELEBRITY
-  </p>
-
-  {/* QR PLACEHOLDER */}
-  <div className="mt-2 flex h-[50px] w-[50px] items-center justify-center border border-dashed border-[#8f7228] bg-white text-center text-[7px] font-bold uppercase text-[#777]">
-    QR
-    <br />
-    PENDING
-  </div>
-
+            <p className="text-center text-[7px] font-semibold uppercase tracking-wide text-[#72551b] sm:text-[9px]">
+              Featured celebrity
+            </p>
           </div>
         </div>
 
-        {/* BOTTOM */}
-
-        <div className="mt-4 border-t-2 border-[#777] pt-3">
-          <div className="grid grid-cols-[50px_1fr] items-center gap-3">
-            {/* CHIP */}
-
-            <div className="relative h-[32px] w-[45px] overflow-hidden rounded-[5px] border border-[#9b7b25] bg-gradient-to-br from-[#e4c768] via-[#cda83c] to-[#a77d20]">
-              <div className="absolute left-1/2 top-0 h-full w-px bg-[#96751f]" />
-
-              <div className="absolute left-0 top-1/2 h-px w-full bg-[#96751f]" />
-
-              <div className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#96751f]" />
-            </div>
-
-            <p className="text-[7px] leading-[1.35] text-[#555]">
-              This card represents a pending
-              membership application. It is not
-              an active membership credential
-              until approved and activated by
-              Celebrity Management.
-            </p>
-          </div>
-
-          <p className="mt-2 text-center text-[7px] font-bold text-[#777]">
-            CELEBRITY MANAGEMENT
-          </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[#8b6926]/60 pt-2 text-[clamp(7px,1.6vw,10px)] font-semibold uppercase tracking-wide text-[#493615] sm:mt-4 sm:pt-3">
+          <span>Level: Standard</span>
+          <span>Status: Application preview</span>
         </div>
       </div>
     </div>
   );
 }
-
 /* ============================================================
-   ACTIVE / EXISTING CARD
+   ACTIVE / EXISTING CARD — GOLD MEMBERSHIP DESIGN
 ============================================================ */
 
 function FanCardVisual({
@@ -1242,60 +1077,36 @@ function FanCardVisual({
   celebrity: Celebrity | null;
   active?: boolean;
 }) {
-  const qrValue =
-    card.membership_id ||
-    card.id;
+  const membershipLevel = card.membership_level.toUpperCase();
+  const membershipStatus = formatStatus(card.status).toUpperCase();
 
   return (
-    <div className="group relative aspect-auto w-full overflow-hidden rounded-[28px] border-[3px] border-[#8f7228] bg-gradient-to-br from-[#f4f1e7] via-[#e8e4d8] to-[#d8d3c5] shadow-[0_25px_60px_rgba(0,0,0,0.25)] sm:aspect-[1.586/1]">
-
-      {/* PREMIUM INNER BORDER */}
-
-      <div className="pointer-events-none absolute inset-[5px] rounded-[23px] border border-[#b89a4a]/60" />
-
-      {/* GOLD CORNER ACCENTS */}
-
-      <div className="pointer-events-none absolute -left-12 -top-12 h-32 w-32 rounded-full border-[14px] border-[#c5a24b]/20" />
-
-      <div className="pointer-events-none absolute -bottom-14 -right-14 h-36 w-36 rounded-full border-[16px] border-[#c5a24b]/20" />
-
-      {/* PREMIUM LIGHT */}
-
-      <div className="pointer-events-none absolute -left-20 top-1/2 h-44 w-80 -translate-y-1/2 rotate-[-25deg] bg-white/20 blur-3xl" />
-
-      {/* SECURITY GRID */}
+    <div className="relative mx-auto w-full max-w-[720px] overflow-hidden rounded-[18px] border-[3px] border-[#987326] bg-gradient-to-br from-[#f7e8a9] via-[#e7cd79] to-[#c9a64f] p-3 shadow-[0_18px_45px_rgba(0,0,0,0.24)] sm:rounded-[22px] sm:p-5">
+      <div className="pointer-events-none absolute inset-[5px] rounded-[12px] border border-[#fff2bd]/80 sm:inset-[7px] sm:rounded-[16px]" />
 
       <div
-        className="pointer-events-none absolute inset-0 opacity-40"
+        className="pointer-events-none absolute inset-0 opacity-20"
         style={{
-          backgroundImage: `
-            linear-gradient(rgba(0,0,0,.045) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0,0,0,.045) 1px, transparent 1px)
-          `,
-          backgroundSize: "5px 5px",
+          backgroundImage:
+            "linear-gradient(135deg, transparent 48%, rgba(255,255,255,.7) 49%, transparent 51%)",
+          backgroundSize: "18px 18px",
         }}
       />
 
-      <div className="relative z-10 p-4 sm:p-6">
-        {/* HEADER */}
-
-        <div className="text-center">
-          <h2 className="text-[clamp(20px,4vw,32px)] font-black tracking-tight text-[#555]">
-            CELEBRITY MANAGEMENT
+      <div className="relative z-10">
+        <header className="text-center">
+          <h2 className="text-[clamp(20px,5vw,36px)] font-black leading-none tracking-tight text-[#17120a]">
+            MY FANS
           </h2>
 
-          <p className="mt-1 text-[9px] font-black uppercase tracking-[0.1em] text-[#b3362f]">
-            OFFICIAL PREMIUM FAN CARD
+          <p className="mt-1 text-[clamp(9px,2vw,15px)] font-semibold italic tracking-wide text-[#72551b]">
+            membership card
           </p>
-        </div>
+        </header>
 
-        {/* CARD BODY */}
-
-        <div className="mt-5 grid grid-cols-[90px_minmax(0,1fr)_95px] gap-4 sm:grid-cols-[125px_minmax(0,1fr)_120px] sm:gap-6">
-          {/* PHOTO */}
-
-          <div>
-            <div className="aspect-[3/4] overflow-hidden rounded-xl border-2 border-[#8f7228] bg-[#ddd] shadow-md">
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:mt-5 sm:gap-5">
+          <div className="min-w-0">
+            <div className="mx-auto aspect-[4/5] w-full max-w-[125px] overflow-hidden rounded-[8px] border-2 border-[#8b6926] bg-[#e8dba9] shadow-md sm:rounded-[10px]">
               {profile?.avatar_url ? (
                 <img
                   src={profile.avatar_url}
@@ -1303,177 +1114,83 @@ function FanCardVisual({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full items-center justify-center bg-[#333] text-3xl font-black text-white">
-                  {memberName
-                    .charAt(0)
-                    .toUpperCase()}
+                <div className="flex h-full items-center justify-center text-2xl font-black text-[#6f531e]">
+                  {memberName.charAt(0).toUpperCase()}
                 </div>
               )}
             </div>
 
-            <div className="mt-3 border-b border-[#777] pb-1 text-center">
-              <span className="font-serif text-sm italic text-[#444]">
-                {memberName
-                  .split(" ")[0]}
-              </span>
+            <p className="mt-1.5 truncate text-center text-[clamp(8px,1.8vw,13px)] font-bold text-[#2c2110]">
+              {memberName}
+            </p>
+
+            <p className="text-center text-[7px] font-semibold uppercase tracking-wide text-[#72551b] sm:text-[9px]">
+              Cardholder
+            </p>
+          </div>
+
+          <div className="flex min-w-0 flex-col items-center text-center text-[#4b3814]">
+            <span className="text-[clamp(34px,8vw,62px)] leading-[0.9]">
+              ♛
+            </span>
+
+            <span className="mt-1 text-[clamp(24px,6vw,44px)] font-black leading-none tracking-tight">
+              {membershipLevel}
+            </span>
+
+            <span className="mt-1 max-w-[105px] text-[clamp(7px,1.6vw,10px)] font-bold uppercase leading-tight tracking-wide">
+              Crown Club Member
+            </span>
+          </div>
+
+          <div className="min-w-0">
+            <div className="mx-auto aspect-[4/5] w-full max-w-[125px] overflow-hidden rounded-[8px] border-2 border-[#8b6926] bg-[#e8dba9] shadow-md sm:rounded-[10px]">
+              {celebrity?.image_url ? (
+                <img
+                  src={celebrity.image_url}
+                  alt={celebrity.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-2xl font-black text-[#6f531e]">
+                  {celebrity?.name?.charAt(0) || "★"}
+                </div>
+              )}
             </div>
 
-            <p className="mt-1 text-center text-[7px] font-bold uppercase text-[#777]">
-              Authorized Signature
-            </p>
-          </div>
-
-          {/* INFO */}
-
-          <div className="pt-1">
-            <p className="mb-3 text-center text-[9px] font-black uppercase leading-tight text-[#b3362f]">
-              PRIVATE VIP ACCESS
-              <br />
-              AUTHORIZATION
+            <p className="mt-1.5 truncate text-center text-[clamp(8px,1.8vw,13px)] font-bold text-[#2c2110]">
+              {celebrity?.name || "Celebrity"}
             </p>
 
-            <CardRow
-              label="NAME"
-              value={memberName}
-            />
-
-            <CardRow
-              label="COUNTRY"
-              value={
-                profile?.country ||
-                "NIGERIA"
-              }
-            />
-
-            <CardRow
-              label="MEMBERSHIP LEVEL"
-              value={card.membership_level}
-            />
-
-            <CardRow
-              label="MEMBERSHIP STATUS"
-              value={card.status}
-            />
-
-            <CardRow
-              label="REG DATE"
-              value={formatDate(
-                card.issue_date
-              )}
-            />
-
-            <CardRow
-              label="VALID TILL"
-              value={formatDate(
-                card.expiry_date
-              )}
-            />
-
-            <CardRow
-              label="I.D. NO"
-              value={
-                card.membership_id ||
-                "—"
-              }
-            />
+            <p className="text-center text-[7px] font-semibold uppercase tracking-wide text-[#72551b] sm:text-[9px]">
+              Featured celebrity
+            </p>
           </div>
-
-          {/* CELEBRITY PHOTO + QR */}
-
-<div className="flex min-w-0 flex-col items-center">
-  {/* CELEBRITY PHOTO */}
-
-  <div className="aspect-[4/5] w-full overflow-hidden rounded-xl border-2 border-[#8f7228] bg-[#ddd] shadow-md">
-    {celebrity?.image_url ? (
-      <img
-        src={celebrity.image_url}
-        alt={celebrity.name}
-        className="h-full w-full object-cover"
-      />
-    ) : (
-      <div className="flex h-full items-center justify-center bg-[#333] text-center text-2xl font-black text-white">
-        {celebrity?.name?.charAt(0) || "CM"}
-      </div>
-    )}
-  </div>
-
-  {/* CELEBRITY NAME */}
-
-  <p className="mt-2 w-full truncate text-center text-[8px] font-black uppercase text-[#444] sm:text-[10px]">
-    {celebrity?.name || "Celebrity"}
-  </p>
-
-  <p className="mt-1 text-center text-[6px] font-bold uppercase leading-tight text-[#555] sm:text-[7px]">
-    FEATURED CELEBRITY
-  </p>
-
-  {/* QR CODE */}
-
-  <p className="mt-2 text-center text-[6px] font-bold uppercase leading-tight text-[#555]">
-    {active ? (
-      <>
-        SCAN TO VERIFY
-        <br />
-        MEMBERSHIP
-      </>
-    ) : (
-      <>
-        MEMBERSHIP
-        <br />
-        VERIFICATION PENDING
-      </>
-    )}
-  </p>
-
-  <div className="mt-1 flex h-[70px] w-[70px] items-center justify-center bg-white p-1 sm:h-[90px] sm:w-[90px]">
-    {active ? (
-      <QRCodeSVG
-        value={JSON.stringify({
-          membershipId: card.membership_id,
-          cardId: card.id,
-        })}
-        size={82}
-        level="H"
-        bgColor="#ffffff"
-        fgColor="#111111"
-        className="h-full w-full"
-      />
-    ) : (
-      <div className="flex h-full w-full items-center justify-center border border-dashed border-[#8f7228] text-center text-[8px] font-bold uppercase text-[#777]">
-        QR
-        <br />
-        PENDING
-      </div>
-    )}
-  </div>
-</div>
         </div>
 
-        {/* CHIP / DESCRIPTION */}
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-[#8b6926]/60 pt-2 text-[clamp(7px,1.6vw,10px)] font-semibold uppercase tracking-wide text-[#493615] sm:mt-4 sm:pt-3">
+          <p className="truncate">
+            Member ID: {card.membership_id || "Pending"}
+          </p>
 
-        <div className="mt-5 border-t-2 border-[#777] pt-3">
-          <div className="grid grid-cols-[55px_1fr] items-center gap-3">
-            <div className="relative h-[38px] w-[52px] overflow-hidden rounded-[5px] border border-[#9b7b25] bg-gradient-to-br from-[#e4c768] via-[#cda83c] to-[#a77d20]">
-              <div className="absolute left-1/2 top-0 h-full w-px bg-[#96751f]" />
+          <p className="text-right">
+            Status: {membershipStatus}
+          </p>
 
-              <div className="absolute left-0 top-1/2 h-px w-full bg-[#96751f]" />
+          <p>
+            Issued: {formatDate(card.issue_date)}
+          </p>
 
-              <div className="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#96751f]" />
-            </div>
-
-            <p className="text-[7px] leading-[1.4] text-[#555] sm:text-[9px]">
-              This is to certify that the above
-              named person is a registered member
-              of Celebrity Management and is
-              entitled to the privileges associated
-              with this membership.
-            </p>
-          </div>
-
-          <p className="mt-2 text-center text-[7px] font-bold text-[#777] sm:text-[9px]">
-            CELEBRITY MANAGEMENT
+          <p className="text-right">
+            Valid until: {formatDate(card.expiry_date)}
           </p>
         </div>
+
+        {!active && (
+          <p className="mt-2 text-center text-[7px] font-bold uppercase tracking-wide text-[#72551b] sm:text-[9px]">
+            Membership is not active until approved and activated
+          </p>
+        )}
       </div>
     </div>
   );
